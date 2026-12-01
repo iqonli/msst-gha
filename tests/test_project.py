@@ -61,6 +61,19 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue((ROOT / '.github/workflows' / f'{name}.yml').is_file())
 
+    def test_query_filename_for_signed_qq_download(self):
+        spec = importlib.util.spec_from_file_location(
+            'prepare_issue', ROOT / 'tools/prepare_issue.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.safe_filename(
+            'https://multimedia.qfile.qq.com/download?appid=14901&filename=ABDM.zip'),
+            'ABDM.zip')
+        self.assertEqual(module.safe_filename('https://example.com/music.flac?k=x'),
+                         'music.flac')
+        with self.assertRaises(ValueError):
+            module.safe_filename('https://example.com/download?filename=../unsafe.zip')
+
     def test_new_repository_publishing_files(self):
         self.assertTrue((ROOT / 'TERMUX.md').is_file())
         self.assertTrue((ROOT / 'tools/publish_termux.sh').is_file())

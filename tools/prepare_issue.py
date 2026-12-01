@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 AUDIO_SUFFIXES = {'.wav','.flac','.mp3','.m4a','.mp4','.aac','.aiff','.aif','.ogg','.opus',
@@ -45,6 +45,11 @@ def load_urls(issue: Path, direct: str = '') -> list[str]:
 def safe_filename(url: str) -> str:
     p = unquote(urlsplit(url).path).replace('\\','/')
     base = p.rsplit('/', 1)[-1].strip()
+    # QQ multimedia and similar signed links use a generic /download path;
+    # the true filename (including .zip/.flac) is supplied via ?filename=.
+    query_names = parse_qs(urlsplit(url).query, keep_blank_values=False).get('filename', [])
+    if query_names:
+        base = unquote(query_names[0]).strip()
     if not base or base in {'.','..'} or len(base) > 180:
         raise ValueError('Audio/archive URL requires a usable filename in its path: '+url[:160])
     if any(ord(c) < 32 for c in base) or '/' in base or '\\' in base:
