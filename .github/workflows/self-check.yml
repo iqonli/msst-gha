@@ -1,0 +1,50 @@
+name: Self-check (configuration)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Validate project, models and workflow configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Check target repository (manual/push runs)
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == 'iqonli/msst-gha' ]] || {
+            echo "Unexpected repository: $GITHUB_REPOSITORY" >&2
+            exit 1
+          }
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install YAML parser for validation only
+        run: python3 -m pip install --disable-pip-version-check 'PyYAML==6.0.2'
+      - name: Check workflow schema, model manifest and pinned sources
+        run: python3 tools/self_check.py
+      - name: Run project unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Check Python syntax
+        run: python3 -m compileall -q tools tests
+      - name: Check shell syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in tools/*.sh; do bash -n "$path"; done
+      - name: Summary
+        if: success()
+        run: |
+          echo '### msst-gha configuration checks passed' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Five workflow files, exactly four model IDs, source hashes, Python and Bash syntax checked. No C++ or model inference is performed in this job.' >> "$GITHUB_STEP_SUMMARY"

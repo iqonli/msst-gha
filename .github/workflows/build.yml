@@ -1,0 +1,37 @@
+name: Build CPU engine
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned upstream engine and native frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/setup_build.sh
+      - name: Report build information
+        shell: bash
+        run: |
+          lscpu | tee build/cpu.txt
+          file build/msst-cpu
+          ldd build/msst-cpu || true
+          build/msst-cpu --help
+      - name: Upload executable and build information
+        uses: actions/upload-artifact@v4
+        with:
+          name: msst-actions-build-ubuntu-x64
+          path: |
+            build/msst-cpu
+            build/cpu.txt
+          retention-days: 3

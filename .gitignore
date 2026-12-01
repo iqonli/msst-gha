@@ -1,0 +1,14 @@
+/vendor/
+/build/
+/models/
+/work/
+/results/
+/__pycache__/
+*.pyc
+*.gguf
+*.ckpt
+*.wav
+*.flac
+*.mp3
+*.part
+*.zip

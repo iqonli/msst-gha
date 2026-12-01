@@ -1,0 +1,135 @@
+name: Separate audio (CPU)
+
+on:
+  workflow_dispatch:
+    inputs:
+      audio_url:
+        description: Direct public HTTP(S) URL of an MP3, WAV or FLAC audio file
+        required: true
+        type: string
+      model:
+        description: BS-Roformer model
+        required: true
+        type: choice
+        default: resurrection
+        options:
+          - resurrection
+          - anvuew
+          - frazer
+          - leap-xe
+      output_format:
+        description: Output format (WAV=float32; FLAC=24bit)
+        required: true
+        type: choice
+        default: flac
+        options: [flac, wav]
+      overlap:
+        description: Number of overlapping predictions; auto=source YAML
+        type: choice
+        default: auto
+        options: [auto, '2', '4', '6', '8']
+      turbo_malloc:
+        description: Use turbo-roformer-inspired Linux allocator tuning
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  separate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      BSR_FORCE_CPU: '1'
+      MSST_THREADS: '4'
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      MODEL_ID: ${{ inputs.model }}
+      AUDIO_URL: ${{ inputs.audio_url }}
+      OUT_FORMAT: ${{ inputs.output_format }}
+      OVERLAP: ${{ inputs.overlap }}
+      TURBO_MALLOC: ${{ inputs.turbo_malloc }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile pinned C++/GGML CPU engine
+        run: bash tools/setup_build.sh
+      - uses: actions/cache/restore@v4
+        id: gguf
+        with:
+          path: |
+            models/${{ inputs.model }}.gguf
+            models/${{ inputs.model }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+      - name: Set up Python 3.11 only if model needs conversion
+        if: steps.gguf.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install converter-only CPU PyTorch dependencies
+        if: steps.gguf.outputs.cache-hit != 'true'
+        run: bash tools/setup_conversion.sh
+      - name: Convert model (first run only)
+        if: steps.gguf.outputs.cache-hit != 'true'
+        run: python3 tools/models.py convert --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
+      - name: Cache newly converted FP32 model before expensive inference
+        if: steps.gguf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            models/${{ inputs.model }}.gguf
+            models/${{ inputs.model }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+      - name: Verify FP32 GGUF
+        run: python3 tools/models.py verify --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
+      - name: Install FFmpeg and download input audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          bash tools/audio_source.sh
+      - name: Separate with GGML CPU backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work/raw
+          args=(--model "models/${MODEL_ID}.gguf" --input work/input.wav \
+                --output-dir work/raw --model-id "$MODEL_ID" \
+                --report-json work/raw/report.json)
+          target_label="$(jq -r --arg id "$MODEL_ID" '.[$id].target_label' models.json)"
+          args+=(--target-label "$target_label")
+          if [[ "$OVERLAP" != 'auto' ]]; then args+=(--overlap "$OVERLAP"); fi
+          if [[ "$TURBO_MALLOC" == 'true' ]]; then
+            export MALLOC_MMAP_MAX_=0
+            export MALLOC_TRIM_THRESHOLD_=2000000000
+          fi
+          ./build/msst-cpu "${args[@]}"
+      - name: Check outputs and encode for download
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_audio.py work/input.wav work/raw/target.wav \
+            work/raw/residual.wav --report work/raw/integrity.json
+          bash tools/encode_results.sh "$OUT_FORMAT"
+          echo '## CPU Separation' >> "$GITHUB_STEP_SUMMARY"
+          echo "Model: $MODEL_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat results/report.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload model output and performance reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: separated-${{ inputs.model }}-${{ github.run_id }}
+          path: results/
+          retention-days: 3
+          compression-level: 0
+      - name: Upload diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ inputs.model }}-${{ github.run_id }}
+          path: |
+            work/raw/report.json
+            work/raw/integrity.json
+          if-no-files-found: ignore
+          retention-days: 3

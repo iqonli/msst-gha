@@ -1,0 +1,84 @@
+name: CPU allocator benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model to benchmark on synthetic audio
+        required: true
+        type: choice
+        default: resurrection
+        options: [resurrection, anvuew, frazer, leap-xe]
+      seconds:
+        description: Synthetic audio duration in seconds
+        type: choice
+        default: '10'
+        options: ['5', '10', '20']
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      BSR_FORCE_CPU: '1'
+      MSST_THREADS: '4'
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      MODEL_ID: ${{ inputs.model }}
+      DURATION: ${{ inputs.seconds }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash tools/setup_build.sh
+      - uses: actions/cache/restore@v4
+        id: gguf
+        with:
+          path: |
+            models/${{ inputs.model }}.gguf
+            models/${{ inputs.model }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+      - if: steps.gguf.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - if: steps.gguf.outputs.cache-hit != 'true'
+        run: bash tools/setup_conversion.sh
+      - if: steps.gguf.outputs.cache-hit != 'true'
+        run: python3 tools/models.py convert --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
+      - if: steps.gguf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            models/${{ inputs.model }}.gguf
+            models/${{ inputs.model }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+      - name: Create input and benchmark same model twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          mkdir -p work
+          ffmpeg -nostdin -hide_banner -loglevel error -y -f lavfi \
+            -i "sine=frequency=333:sample_rate=44100:duration=${DURATION}" \
+            -ac 2 -ar 44100 -c:a pcm_f32le work/input.wav
+          ./build/msst-cpu --model "models/${MODEL_ID}.gguf" \
+            --input work/input.wav --output-dir work/baseline \
+            --model-id "$MODEL_ID" --report-json work/baseline/report.json
+          MALLOC_MMAP_MAX_=0 MALLOC_TRIM_THRESHOLD_=2000000000 \
+            ./build/msst-cpu --model "models/${MODEL_ID}.gguf" \
+            --input work/input.wav --output-dir work/tuned \
+            --model-id "$MODEL_ID" --report-json work/tuned/report.json
+          python3 tools/bench_report.py work/baseline/report.json \
+            work/tuned/report.json work/benchmark.json
+      - name: Upload benchmark reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ inputs.model }}-${{ github.run_id }}
+          path: |
+            work/baseline/report.json
+            work/tuned/report.json
+            work/benchmark.json
+          retention-days: 3

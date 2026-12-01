@@ -1,0 +1,102 @@
+name: Convert and test four BS-Roformer models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [resurrection, anvuew, frazer, leap-xe]
+    env:
+      BSR_FORCE_CPU: '1'
+      MSST_THREADS: '4'
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      MALLOC_MMAP_MAX_: '0'
+      MALLOC_TRIM_THRESHOLD_: '2000000000'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native CPU engine
+        run: bash tools/setup_build.sh
+      - uses: actions/cache/restore@v4
+        id: gguf
+        with:
+          path: |
+            models/${{ matrix.model }}.gguf
+            models/${{ matrix.model }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ matrix.model }}-a7b9625f
+      - name: Setup Python 3.11 for model conversion
+        if: steps.gguf.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install conversion-only Python dependencies
+        if: steps.gguf.outputs.cache-hit != 'true'
+        run: bash tools/setup_conversion.sh
+      - name: Convert pinned source model to FP32 GGUF
+        if: steps.gguf.outputs.cache-hit != 'true'
+        env:
+          MODEL_ID: ${{ matrix.model }}
+        run: python3 tools/models.py convert --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
+      - name: Cache newly converted FP32 model before expensive inference
+        if: steps.gguf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            models/${{ matrix.model }}.gguf
+            models/${{ matrix.model }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ matrix.model }}-a7b9625f
+      - name: Revalidate cached/converted model
+        env:
+          MODEL_ID: ${{ matrix.model }}
+        run: python3 tools/models.py verify --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
+      - name: Install FFmpeg and generate stereo 44.1k reference audio
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          mkdir -p work/raw
+          ffmpeg -nostdin -hide_banner -loglevel error -y -f lavfi \
+            -i 'sine=frequency=440:sample_rate=44100:duration=5' \
+            -ac 2 -ar 44100 -c:a pcm_f32le work/input.wav
+      - name: Run real CPU inference (one short clip per model)
+        shell: bash
+        env:
+          MODEL_ID: ${{ matrix.model }}
+        run: |
+          set -euo pipefail
+          target_label="$(jq -r --arg id "$MODEL_ID" '.[$id].target_label' models.json)"
+          ./build/msst-cpu --model "models/${MODEL_ID}.gguf" \
+            --input work/input.wav --output-dir work/raw \
+            --model-id "$MODEL_ID" --target-label "$target_label" \
+            --report-json work/raw/report.json
+          python3 tools/verify_audio.py work/input.wav work/raw/target.wav \
+            work/raw/residual.wav --report work/raw/integrity.json
+      - name: Record CPU model and artifacts
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p work/raw
+          lscpu > work/raw/cpu.txt
+          df -h >> work/raw/cpu.txt
+          free -m >> work/raw/cpu.txt
+      - name: Upload validation output (no model weights)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-test-${{ matrix.model }}
+          path: |
+            work/raw/report.json
+            work/raw/integrity.json
+            work/raw/target.wav
+            work/raw/residual.wav
+            work/raw/cpu.txt
+          retention-days: 3
+          if-no-files-found: warn
