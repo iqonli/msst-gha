@@ -1,0 +1,150 @@
+name: Separate audio (Kaggle GPU) · issue.txt batch
+on:
+  workflow_dispatch:
+    inputs:
+      audio_url:
+        description: '可选：直链；也读取 issue.txt'
+        required: false
+        type: string
+      model:
+        description: '分离模型'
+        type: choice
+        required: true
+        default: '[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt'
+        options:
+          - '[人声]bs_leap_xe_voc.ckpt'
+          - '[和声伴奏]karaoke_bs_roformer_anvuew.ckpt'
+          - '[和声伴奏备选]bs_roformer_karaoke_frazer_becruily.ckpt'
+          - '[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt'
+      overlap:
+        description: 'Overlap：4 推荐；2 更快'
+        type: choice
+        default: '4'
+        options: ['4','6','8','2',auto]
+      chunk_seconds:
+        description: 'Chunk：auto 保持模型 YAML'
+        type: choice
+        default: auto
+        options: [auto,'10','15','20']
+      batch_files:
+        description: '1=单 GPU；2=双 T4 分别处理不同歌曲'
+        type: choice
+        default: '1'
+        options: ['1','2']
+      output_stems:
+        description: '保留的最终音轨'
+        type: choice
+        default: both
+        options: [both,target,residual]
+      final_format:
+        description: 'FLAC 最大压缩，或 MP3 CBR'
+        type: choice
+        default: flac
+        options: [flac,mp3]
+      mp3_kbps:
+        description: '仅 MP3 有效'
+        type: choice
+        default: '320'
+        options: ['320','256','192','128']
+      save_artifact:
+        description: '保存到 GitHub Artifacts'
+        type: boolean
+        default: true
+      save_release:
+        description: '保存到 GitHub Releases'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: kaggle-gpu-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  gpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KAGGLE_USERNAME: ${{ vars.KAGGLE_USERNAME || 'iqonli' }}
+      MODEL_CHOICE: ${{ inputs.model }}
+      AUDIO_URL: ${{ inputs.audio_url }}
+      OVERLAP: ${{ inputs.overlap }}
+      CHUNK_SECONDS: ${{ inputs.chunk_seconds }}
+      BATCH_FILES: ${{ inputs.batch_files }}
+      OUTPUT_STEMS: ${{ inputs.output_stems }}
+      FINAL_FORMAT: ${{ inputs.final_format }}
+      MP3_KBPS: ${{ inputs.mp3_kbps }}
+      SAVE_ARTIFACT: ${{ inputs.save_artifact }}
+      SAVE_RELEASE: ${{ inputs.save_release }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: '[1/7] Checkout project'
+        uses: actions/checkout@v4
+      - name: '[1/7] Resolve model and mask input URLs'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$KAGGLE_API_TOKEN" ]] || { echo '::error::Missing KAGGLE_API_TOKEN'; exit 1; }
+          [[ "$SAVE_ARTIFACT" == true || "$SAVE_RELEASE" == true ]] || { echo '::error::No output selected'; exit 1; }
+          echo "MODEL_ID=$(python3 tools/model_selector.py --resolve "$MODEL_CHOICE")" >> "$GITHUB_ENV"
+          if [[ -n "$AUDIO_URL" ]]; then echo "::add-mask::$AUDIO_URL"; fi
+          if [[ -f issue.txt ]]; then
+            while IFS= read -r u || [[ -n "$u" ]]; do
+              [[ -n "$u" && "$u" != \#* ]] && echo "::add-mask::$u" || true
+            done < issue.txt
+          fi
+      - name: '[2/7] Install downloader, FFmpeg and Kaggle'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 7zip ffmpeg
+          python3 -m pip install --disable-pip-version-check kaggle
+          kaggle --version
+      - name: '[3/7] Download and extract all input audio'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/prepare_issue.py --issue issue.txt --audio-url "$AUDIO_URL"
+      - name: '[4/7] Create private Dataset and submit GPU job'
+        id: submit
+        shell: bash
+        run: |
+          set -euo pipefail
+          set --
+          if [[ "$SAVE_ARTIFACT" == true ]]; then set -- "$@" --save-artifact; fi
+          if [[ "$SAVE_RELEASE" == true ]]; then set -- "$@" --save-release; fi
+          python3 kaggle/submit.py \
+            --model-id "$MODEL_ID" --overlap "$OVERLAP" \
+            --chunk-seconds "$CHUNK_SECONDS" --batch-files "$BATCH_FILES" \
+            --output-stems "$OUTPUT_STEMS" --final-format "$FINAL_FORMAT" \
+            --mp3-kbps "$MP3_KBPS" "$@"
+      - name: '[5/7] Preserve job state for manual recovery'
+        if: steps.submit.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-state-${{ github.run_id }}
+          path: work/kaggle-job-state.json
+          retention-days: 14
+      - name: '[6/7] Wait for Kaggle and verify outputs'
+        run: python3 kaggle/collect.py --max-minutes 250 --poll-seconds 60
+      - name: '[7/7] Upload result Artifacts'
+        if: ${{ success() && inputs.save_artifact == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: msst-kaggle-${{ github.run_id }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: '[7/7] Publish result Release'
+        if: ${{ success() && inputs.save_release == true }}
+        run: python3 tools/release_outputs.py
+      - name: Diagnostics on error
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaggle-diagnostics-${{ github.run_id }}
+          path: |
+            work/kaggle-job-state.json
+            work/playlist.json
+          if-no-files-found: ignore
+          retention-days: 7
