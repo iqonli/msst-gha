@@ -1,9 +1,6 @@
 name: Separate audio (CPU) · issue.txt batch
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/separate.yml']
   workflow_dispatch:
     inputs:
       audio_url:
