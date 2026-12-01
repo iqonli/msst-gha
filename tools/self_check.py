@@ -40,7 +40,7 @@ def check_workflows() -> None:
         data = load_yaml(path)
         check(bool(data.get("jobs")), f"{name}: no jobs")
         check(bool(data.get("on")), f"{name}: no event trigger")
-        check(data.get("permissions", {}).get("contents") == ("write" if name == "separate" else "read"),
+        check(data.get("permissions", {}).get("contents") == ("write" if name in {"separate", "build"} else "read"),
               f"{name}: unexpected contents permissions")
         for jobid, job in data["jobs"].items():
             check(job.get("runs-on") == "ubuntu-24.04", f"{name}/{jobid}: unexpected runner")
