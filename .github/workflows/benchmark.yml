@@ -63,6 +63,10 @@ jobs:
           python-version: '3.11'
       - if: steps.gguf.outputs.cache-hit != 'true'
         run: bash tools/setup_conversion.sh
+      - name: Fetch pinned CKPT converter source only on cache miss
+        if: steps.gguf.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash tools/bootstrap.sh
       - if: steps.gguf.outputs.cache-hit != 'true'
         run: python3 tools/models.py convert --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
       - if: steps.gguf.outputs.cache-hit != 'true'

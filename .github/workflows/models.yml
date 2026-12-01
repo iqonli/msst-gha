@@ -44,6 +44,10 @@ jobs:
       - name: Install conversion-only Python dependencies
         if: steps.gguf.outputs.cache-hit != 'true'
         run: bash tools/setup_conversion.sh
+      - name: Fetch pinned CKPT converter source only on cache miss
+        if: steps.gguf.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash tools/bootstrap.sh
       - name: Convert pinned source model to FP32 GGUF
         if: steps.gguf.outputs.cache-hit != 'true'
         env:

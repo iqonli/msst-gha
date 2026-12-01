@@ -146,6 +146,10 @@ jobs:
         if: steps.gguf.outputs.cache-hit != 'true'
         shell: bash
         run: bash tools/setup_conversion.sh
+      - name: Fetch pinned CKPT converter source only on cache miss
+        if: steps.gguf.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash tools/bootstrap.sh
       - name: '[4/6] Convert source CKPT and YAML from MSSTmodelBackup Releases'
         if: steps.gguf.outputs.cache-hit != 'true'
         shell: bash
