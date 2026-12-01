@@ -14,7 +14,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_IDS = {"resurrection", "anvuew", "frazer", "leap-xe"}
-WORKFLOWS = {"self-check", "build", "models", "separate", "benchmark"}
+WORKFLOWS = {"self-check", "build", "models", "separate", "benchmark",
+             "separate-kaggle", "kaggle-preflight", "kaggle-collect"}
 ALLOWED_URL_PREFIX = "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/"
 HEX_SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -40,7 +41,7 @@ def check_workflows() -> None:
         data = load_yaml(path)
         check(bool(data.get("jobs")), f"{name}: no jobs")
         check(bool(data.get("on")), f"{name}: no event trigger")
-        check(data.get("permissions", {}).get("contents") == ("write" if name in {"separate", "build"} else "read"),
+        check(data.get("permissions", {}).get("contents") == ("write" if name in {"separate", "build", "separate-kaggle", "kaggle-collect"} else "read"),
               f"{name}: unexpected contents permissions")
         for jobid, job in data["jobs"].items():
             check(job.get("runs-on") == "ubuntu-24.04", f"{name}/{jobid}: unexpected runner")
@@ -55,6 +56,17 @@ def check_workflows() -> None:
     expected_labels = [item["menu_label"] for item in json.loads((ROOT / "models.json").read_text(encoding="utf-8")).values()]
     check(inputs["model"]["options"] == expected_labels, "separate: model order/names mismatch")
     check(inputs["model"]["default"] == expected_labels[-1], "separate: default model mismatch")
+
+    kaggle = load_yaml(ROOT / ".github/workflows/separate-kaggle.yml")
+    gpu_inputs = kaggle["on"]["workflow_dispatch"]["inputs"]
+    check(len(gpu_inputs) == 10, "kaggle: must fit GitHub's ten-input form")
+    check(gpu_inputs["model"]["options"] == expected_labels, "kaggle: model choices mismatch")
+    check(gpu_inputs["final_format"]["default"] == "flac", "kaggle: default must be FLAC")
+    check(gpu_inputs["save_artifact"]["default"] == "true", "kaggle: default Artifact")
+    recover = load_yaml(ROOT / ".github/workflows/kaggle-collect.yml")
+    check("source_run_id" in recover["on"]["workflow_dispatch"]["inputs"],
+          "kaggle recover: missing source GitHub Run ID")
+
     model_jobs = load_yaml(ROOT / ".github/workflows/models.yml")
     matrix = model_jobs["jobs"]["model-test"]["strategy"]["matrix"]
     check(set(matrix["model"]) == MODEL_IDS, "models: matrix mismatch")
