@@ -117,3 +117,7 @@ Project destination: **[iqonli/msst-gha](https://github.com/iqonli/msst-gha)**. 
 ### Configuration self-check
 
 `.github/workflows/self-check.yml` is a small, model-free, build-free workflow triggered on push, pull requests and `workflow_dispatch`. It validates the four-model manifest, five workflow configurations, pinned upstream SHAs, Python source and shell syntax. The separate C++ smoke test (`build.yml`) and real model check (`models.yml`) ran successfully on GitHub Actions on 2026-12-01.
+
+## 预编译 CPU 引擎（免重复编译）
+
+`build.yml` 将固定源码编译成 AVX2 和 AVX-512 两个 Linux x64 版本，首次成功后发布不可覆盖的 [`cpu-engine-v1`](https://github.com/iqonli/msst-gha/releases/tag/cpu-engine-v1)。`separate.yml` 从 Release 下载 SHA-256 校验的引擎压缩包，按 Runner 指令集选择版本。以后改动核心必须更新引擎版本号，不能静默替换既有 Release。AVX-512 对 FP32 实际提速程度需单独基准测试，切换 Overlap=2 会减少 Chunk 数，但不改变分离精度设置之外的参数。

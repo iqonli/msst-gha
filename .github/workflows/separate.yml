@@ -1,10 +1,6 @@
 name: Separate audio (CPU) · issue.txt batch
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/separate.yml'
   workflow_dispatch:
     inputs:
       audio_url:
@@ -128,9 +124,11 @@ jobs:
           fi
           echo '### Downloaded input audio' >> "$GITHUB_STEP_SUMMARY"
           python3 -c 'import json; print("\n".join("- " + i["name"] for i in json.load(open("work/playlist.json"))))' >> "$GITHUB_STEP_SUMMARY"
-      - name: '[4/6] Compile pinned GGML CPU engine'
+      - name: '[4/6] Download verified precompiled CPU engine (AVX2/AVX-512)'
         shell: bash
-        run: bash tools/setup_build.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/install_engine.sh
       - name: '[4/6] Restore converted GGUF model cache'
         uses: actions/cache/restore@v4
         id: gguf

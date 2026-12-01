@@ -2,17 +2,27 @@ name: Build CPU engine
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'CMakeLists.txt'
+      - 'tools/bootstrap.sh'
+      - 'tools/patch_vendor.py'
+      - 'tools/setup_build.sh'
+      - 'tools/install_engine.sh'
+      - '.github/workflows/build.yml'
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Build pinned upstream engine and native frontend
@@ -27,6 +37,49 @@ jobs:
           file build/msst-cpu
           ldd build/msst-cpu || true
           build/msst-cpu --help
+      - name: Build AVX-512 CPU variant (FP32 GGML)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-avx512 -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON \
+            -DGGML_AVX512=ON -DGGML_AVX512_VNNI=ON
+          cmake --build build-avx512 --parallel 4
+          build-avx512/msst-cpu --help
+      - name: Pack CPU engines with SHA-256 checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/engine
+          cp build/msst-cpu dist/engine/msst-cpu-avx2
+          cp build-avx512/msst-cpu dist/engine/msst-cpu-avx512
+          printf 'source_commit=%s\nengine_tag=cpu-engine-v1\nbackend=GGML CPU\n' "$GITHUB_SHA" > dist/engine/BUILDINFO.txt
+          (cd dist/engine && sha256sum msst-cpu-avx2 msst-cpu-avx512 > SHA256SUMS)
+          tar -C dist/engine -czf dist/msst-cpu-ubuntu24.04-x86_64.tar.gz .
+          (cd dist && sha256sum msst-cpu-ubuntu24.04-x86_64.tar.gz > msst-cpu-ubuntu24.04-x86_64.tar.gz.sha256)
+          tar -tzf dist/msst-cpu-ubuntu24.04-x86_64.tar.gz
+      - name: Publish immutable engine Release once
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view cpu-engine-v1 -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo '::notice::cpu-engine-v1 exists; never overwrite immutable engine assets.'
+          else
+            gh release create cpu-engine-v1 \
+              dist/msst-cpu-ubuntu24.04-x86_64.tar.gz \
+              dist/msst-cpu-ubuntu24.04-x86_64.tar.gz.sha256 \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title 'CPU engine v1 (AVX2 + AVX-512)' \
+              --notes 'Pinned BS-Roformer/GGML build on ubuntu-24.04. Choose AVX-512 only on supported CPUs. Model weights excluded.'
+      - name: Publish downloadable CI build archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: msst-cpu-engine-bundle
+          path: |
+            dist/msst-cpu-ubuntu24.04-x86_64.tar.gz
+            dist/msst-cpu-ubuntu24.04-x86_64.tar.gz.sha256
+          retention-days: 7
       - name: Upload executable and build information
         uses: actions/upload-artifact@v4
         with:
