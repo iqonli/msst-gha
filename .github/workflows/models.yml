@@ -1,9 +1,6 @@
 name: Convert and test four BS-Roformer models
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/models.yml']
   workflow_dispatch:
 
 permissions:

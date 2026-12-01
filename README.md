@@ -2,7 +2,7 @@
 
 仅在 **GitHub Actions Ubuntu x64 CPU Runner** 上使用的 BS-Roformer 音频分离方案。推理核心为 **C++17 + GGML**；Python/PyTorch 只在首次转换 CKPT → FP32 GGUF 时临时安装。后续使用 Actions 缓存的 GGUF，不需要再次安装 PyTorch。
 
-**目前状态：源码已编写并完成本地静态检查，但由于当前交付容器无法访问 github.com / huggingface.co，尚未在 GitHub Actions 编译，也尚未完成任何真实模型推理。** 首次使用以 Actions 结果为准，不能把源代码视为已经通过四模型验收的发行版。
+**验证状态（2026-12-01）：已在 GitHub Actions `ubuntu-24.04` 上完成 C++/GGML 真实构建，四个模型全部通过 SHA-256 下载、FP32 GGUF 转换、5 秒音频推理、双音轨 WAV 完整性验证。`separate.yml` 也通过了独立的 3 秒音频、缓存复用、FLAC 编码与 Artifact 上传端到端测试。** 这尚不等于与 PyTorch 参考实现数值一致，也不能据此承诺完整歌曲耗时。
 
 ## 支持模型
 
@@ -15,11 +15,24 @@
 
 所有文件源 URL、原始配置 URL、SHA-256 和大小记录在 `models.json`。不会自动下载其他模型。
 
+## GitHub Actions 实际测试结果（2026-12-01）
+
+四模型矩阵测试：[运行 #46559744325](https://github.com/iqonli/msst-gha/actions/runs/46559744325)；独立的一键分离端到端测试：[运行 #46560349897](https://github.com/iqonli/msst-gha/actions/runs/46560349897)。
+
+| 模型 | 5 秒短音频推理耗时 | 推理分块 | 峰值 RSS |
+|---|---:|---:|---:|
+| `resurrection` | 124.92 s | 749259 | 约 1.37 GiB |
+| `anvuew` | 141.35 s | 640000 | 约 1.13 GiB |
+| `frazer` | 120.67 s | 882000 | 约 1.39 GiB |
+| `leap-xe` | 199.61 s | 881559 | 约 1.91 GiB |
+
+短音频需要补齐到模型推理上下文，因此不能用上述 5 秒耗时直接按比例推算完整歌曲。全部测试均只检查了网络能够执行及 I/O 完整性，未与原始 PyTorch 实现做逐层/波形数值一致性校验。
+
 ## 最直接的使用方法
 
 1. 建立一个 GitHub 仓库（建议公开仓库，以获取标准 4-vCPU / 16-GB Runner），把压缩包内容上传到仓库根目录，确保 `.github/workflows` 也在根目录。
-2. 打开 **Actions → Build CPU engine → Run workflow**。这是不下载模型的编译烟雾测试。如果失败，查看错误日志修改源码后重新运行。
-3. 打开 **Actions → Convert and test four BS-Roformer models → Run workflow**。四个独立 Job 将分别下载、验证、转换并使用真实模型处理 5 秒测试音频。此步骤的绿色结果才意味着对应模型基本通过验证。
+2. 打开 **Actions → Build CPU engine → Run workflow**。这是不下载模型的编译烟雾测试，已在上述 GitHub Actions 测试中通过。
+3. 打开 **Actions → Convert and test four BS-Roformer models → Run workflow**。四个独立 Job 将分别下载、验证、转换并使用真实模型处理 5 秒测试音频。四个 Job 已在上述运行中全部成功；以后修改底层模型代码时建议重新运行。
 4. 打开 **Actions → Separate audio (CPU) → Run workflow**，填写直链 `audio_url`、模型、格式等参数，运行成功后下载 `separated-*` Artifact。模型若已缓存，跳过 PyTorch 安装和转换；否则自动进行首次转换。
 
 结果中的 `target` 为网络预测音轨，`residual` 为原始混音减去 `target`。这样即使 Karaoke 模型的目标定义与通常的 vocals/instrumental 含义不同，也不会错误命名。实际含义以对应模型 YAML 的 `training.target_instrument` 为准。
@@ -87,4 +100,4 @@ Project destination: **[iqonli/msst-gha](https://github.com/iqonli/msst-gha)**. 
 
 ### Configuration self-check
 
-`.github/workflows/self-check.yml` is a small, model-free, build-free workflow triggered on push, pull requests and `workflow_dispatch`. It validates the four-model manifest, five workflow configurations, pinned upstream SHAs, Python source and shell syntax. The separate C++ smoke test (`build.yml`) and real model check (`models.yml`) remain essential and have not been run in this deliverable environment.
+`.github/workflows/self-check.yml` is a small, model-free, build-free workflow triggered on push, pull requests and `workflow_dispatch`. It validates the four-model manifest, five workflow configurations, pinned upstream SHAs, Python source and shell syntax. The separate C++ smoke test (`build.yml`) and real model check (`models.yml`) ran successfully on GitHub Actions on 2026-12-01.

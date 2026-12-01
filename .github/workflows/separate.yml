@@ -1,9 +1,6 @@
 name: Separate audio (CPU)
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/separate.yml']
   workflow_dispatch:
     inputs:
       audio_url:
@@ -92,15 +89,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq ffmpeg
           fi
-          if [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
-            echo 'Generating short audio for complete separate.yml smoke test'
-            mkdir -p work
-            ffmpeg -nostdin -hide_banner -loglevel error -y -f lavfi \
-              -i 'sine=frequency=440:sample_rate=44100:duration=3' \
-              -ac 2 -ar 44100 -c:a pcm_f32le work/input.wav
-          else
-            bash tools/audio_source.sh
-          fi
+          bash tools/audio_source.sh
       - name: Separate with GGML CPU backend
         shell: bash
         run: |
