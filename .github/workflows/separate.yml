@@ -1,6 +1,9 @@
 name: Separate audio (CPU)
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/separate.yml']
   workflow_dispatch:
     inputs:
       audio_url:
@@ -44,11 +47,11 @@ jobs:
       BSR_FORCE_CPU: '1'
       MSST_THREADS: '4'
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      MODEL_ID: ${{ inputs.model }}
-      AUDIO_URL: ${{ inputs.audio_url }}
-      OUT_FORMAT: ${{ inputs.output_format }}
-      OVERLAP: ${{ inputs.overlap }}
-      TURBO_MALLOC: ${{ inputs.turbo_malloc }}
+      MODEL_ID: ${{ inputs.model || 'resurrection' }}
+      AUDIO_URL: ${{ inputs.audio_url || '' }}
+      OUT_FORMAT: ${{ inputs.output_format || 'flac' }}
+      OVERLAP: ${{ inputs.overlap || 'auto' }}
+      TURBO_MALLOC: ${{ github.event_name == 'push' && 'true' || inputs.turbo_malloc }}
     steps:
       - uses: actions/checkout@v4
       - name: Compile pinned C++/GGML CPU engine
@@ -57,9 +60,9 @@ jobs:
         id: gguf
         with:
           path: |
-            models/${{ inputs.model }}.gguf
-            models/${{ inputs.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+            models/${{ inputs.model || 'resurrection' }}.gguf
+            models/${{ inputs.model || 'resurrection' }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ inputs.model || 'resurrection' }}-a7b9625f
       - name: Set up Python 3.11 only if model needs conversion
         if: steps.gguf.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
@@ -76,18 +79,28 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            models/${{ inputs.model }}.gguf
-            models/${{ inputs.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+            models/${{ inputs.model || 'resurrection' }}.gguf
+            models/${{ inputs.model || 'resurrection' }}.gguf.json
+          key: bs-roformer-gguf-fp32-v1-${{ inputs.model || 'resurrection' }}-a7b9625f
       - name: Verify FP32 GGUF
         run: python3 tools/models.py verify --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
       - name: Install FFmpeg and download input audio
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-          bash tools/audio_source.sh
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
+            echo 'Generating short audio for complete separate.yml smoke test'
+            mkdir -p work
+            ffmpeg -nostdin -hide_banner -loglevel error -y -f lavfi \
+              -i 'sine=frequency=440:sample_rate=44100:duration=3' \
+              -ac 2 -ar 44100 -c:a pcm_f32le work/input.wav
+          else
+            bash tools/audio_source.sh
+          fi
       - name: Separate with GGML CPU backend
         shell: bash
         run: |
@@ -119,7 +132,7 @@ jobs:
       - name: Upload model output and performance reports
         uses: actions/upload-artifact@v4
         with:
-          name: separated-${{ inputs.model }}-${{ github.run_id }}
+          name: separated-${{ inputs.model || 'resurrection' }}-${{ github.run_id }}
           path: results/
           retention-days: 3
           compression-level: 0
@@ -127,7 +140,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: diagnostics-${{ inputs.model }}-${{ github.run_id }}
+          name: diagnostics-${{ inputs.model || 'resurrection' }}-${{ github.run_id }}
           path: |
             work/raw/report.json
             work/raw/integrity.json
