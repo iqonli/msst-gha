@@ -1,6 +1,9 @@
 name: Convert and test four BS-Roformer models
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/models.yml']
   workflow_dispatch:
 
 permissions:
@@ -22,8 +25,10 @@ jobs:
       MALLOC_TRIM_THRESHOLD_: '2000000000'
     steps:
       - uses: actions/checkout@v4
-      - name: Build native CPU engine
-        run: bash tools/setup_build.sh
+      - name: Install verified precompiled AVX2/AVX-512 CPU engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/install_engine.sh
       - uses: actions/cache/restore@v4
         id: gguf
         with:
