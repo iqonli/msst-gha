@@ -1,0 +1,28 @@
+name: Kaggle API preflight (no GPU used)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kaggle-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api-auth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KAGGLE_USERNAME: ${{ vars.KAGGLE_USERNAME || 'iqonli' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Kaggle official CLI
+        run: python3 -m pip install --disable-pip-version-check kaggle
+      - name: Verify API authorization without using GPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$KAGGLE_API_TOKEN" ]] || { echo '::error::Missing KAGGLE_API_TOKEN'; exit 1; }
+          kaggle --version
+          kaggle kernels list --user "$KAGGLE_USERNAME" --page-size 1
+          echo '### Kaggle API authenticated; no GPU allocated' >> "$GITHUB_STEP_SUMMARY"
+          echo "Account: $KAGGLE_USERNAME" >> "$GITHUB_STEP_SUMMARY"
