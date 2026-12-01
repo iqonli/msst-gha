@@ -121,3 +121,13 @@ Project destination: **[iqonli/msst-gha](https://github.com/iqonli/msst-gha)**. 
 ## 预编译 CPU 引擎（免重复编译）
 
 `build.yml` 将固定源码编译成 AVX2 和 AVX-512 两个 Linux x64 版本，首次成功后发布不可覆盖的 [`cpu-engine-v1`](https://github.com/iqonli/msst-gha/releases/tag/cpu-engine-v1)。`separate.yml` 从 Release 下载 SHA-256 校验的引擎压缩包，按 Runner 指令集选择版本。以后改动核心必须更新引擎版本号，不能静默替换既有 Release。AVX-512 对 FP32 实际提速程度需单独基准测试，切换 Overlap=2 会减少 Chunk 数，但不改变分离精度设置之外的参数。
+
+### 预编译引擎的实际验证与性能
+
+- [双版本 Release：cpu-engine-v1](https://github.com/iqonli/msst-gha/releases/tag/cpu-engine-v1) 包含 AVX2、AVX-512 可执行文件和 SHA-256；分离工作流已改为下载此压缩包，而非每次运行 CMake。
+- [四模型真实权重推理 #46571455923](https://github.com/iqonli/msst-gha/actions/runs/46571455923)：四个模型全部通过预编译引擎真实推理和输出完整性检查。GGUF 缓存缺失时才拉取固定版本转换器源码。
+- [完整分离烟雾测试 #46571754482](https://github.com/iqonli/msst-gha/actions/runs/46571754482)：预编译引擎、Resurrection 缓存、原始浮点 WAV、FLAC 封装、Artifact 上传均成功。烟雾测试使用合成短音频，完成后已恢复手动触发。
+- [SIMD 基准 #46571318830](https://github.com/iqonli/msst-gha/actions/runs/46571318830)：5 秒片段在同一 Runner 上 AVX2/4 线程 126.91 秒、AVX-512/4 线程 111.14 秒、AVX-512/2 线程 142.02 秒。
+- [复核基准 #46571455969](https://github.com/iqonli/msst-gha/actions/runs/46571455969)：三者分别为 100.01 秒、89.86 秒、108.56 秒。两次 A/B 都支持优先选用 AVX-512 四线程，实际提速约 11%–14%；跨 Runner 的耗时不能直接作为严格性能对照。
+
+tools/prepare_issue.py 能识别 https://multimedia.qfile.qq.com/download?...&filename=ABDM.zip 这类查询参数携带文件名的链接；不会在公开 Git 历史中保存用户的临时签名下载 URL。若下载时失效，必须重新获取新 URL。当前不保证整首歌曲运行时间，实际以每次 Actions 报告为准.
