@@ -1,40 +1,68 @@
-name: Separate audio (CPU)
+name: Separate audio (CPU) · issue.txt batch
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/separate.yml'
   workflow_dispatch:
     inputs:
       audio_url:
-        description: Direct public HTTP(S) URL of an MP3, WAV or FLAC audio file
-        required: true
+        description: '可选：单个音频/压缩包直链；也会读取根目录 issue.txt'
+        required: false
         type: string
       model:
-        description: BS-Roformer model
+        description: '分离模型'
         required: true
         type: choice
         default: resurrection
-        options:
-          - resurrection
-          - anvuew
-          - frazer
-          - leap-xe
-      output_format:
-        description: Output format (WAV=float32; FLAC=24bit)
+        options: [resurrection, anvuew, frazer, leap-xe]
+      overlap:
+        description: '重叠次数：推荐 4，6 更细致但更慢；auto 使用原 YAML'
         required: true
         type: choice
-        default: flac
-        options: [flac, wav]
-      overlap:
-        description: Number of overlapping predictions; auto=source YAML
+        default: '4'
+        options: ['4', '6', '8', '2', auto]
+      chunk_seconds:
+        description: '单块时长：推荐 auto（原模型配置）'
         type: choice
         default: auto
-        options: [auto, '2', '4', '6', '8']
-      turbo_malloc:
-        description: Use turbo-roformer-inspired Linux allocator tuning
+        options: [auto, '10', '15', '20']
+      batch_files:
+        description: '并行处理音频文件数；模型内部 batch 固定为 1'
+        type: choice
+        default: '1'
+        options: ['1', '2']
+      output_stems:
+        description: '选择最终保留的音轨（模型始终生成两个原始 WAV）'
+        type: choice
+        default: both
+        options: [both, target, residual]
+      final_format:
+        description: '最终封装格式：默认 FLAC 最大压缩；或 MP3 CBR'
+        type: choice
+        default: flac
+        options: [flac, mp3]
+      mp3_kbps:
+        description: '仅在最终封装为 MP3 时生效：CBR kbps'
+        type: choice
+        default: '320'
+        options: ['320', '256', '192', '128']
+      save_artifact:
+        description: '保存文件到构建产物 Artifacts'
         type: boolean
         default: true
+      save_release:
+        description: '保存文件到 Releases（每次运行创建一个独立 Release）'
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write # Needed only if save_release=true; workflow_dispatch is restricted to repository writers.
+
+concurrency:
+  group: msst-gha-${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   separate:
@@ -43,95 +71,114 @@ jobs:
     env:
       BSR_FORCE_CPU: '1'
       MSST_THREADS: '4'
-      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       MODEL_ID: ${{ inputs.model || 'resurrection' }}
       AUDIO_URL: ${{ inputs.audio_url || '' }}
-      OUT_FORMAT: ${{ inputs.output_format || 'flac' }}
-      OVERLAP: ${{ inputs.overlap || 'auto' }}
-      TURBO_MALLOC: ${{ github.event_name == 'push' && 'true' || inputs.turbo_malloc }}
+      FINAL_FORMAT: ${{ inputs.final_format || 'flac' }}
+      MP3_KBPS: ${{ inputs.mp3_kbps || '320' }}
+      OVERLAP: ${{ inputs.overlap || '4' }}
+      CHUNK_SECONDS: ${{ inputs.chunk_seconds || 'auto' }}
+      BATCH_FILES: ${{ inputs.batch_files || '1' }}
+      OUTPUT_STEMS: ${{ inputs.output_stems || 'both' }}
+      SAVE_ARTIFACT: ${{ github.event_name == 'push' || inputs.save_artifact }}
+      SAVE_RELEASE: ${{ inputs.save_release || false }}
+      GH_TOKEN: ${{ github.token }}
+      MALLOC_MMAP_MAX_: '0'
+      MALLOC_TRIM_THRESHOLD_: '2000000000'
     steps:
-      - uses: actions/checkout@v4
-      - name: Compile pinned C++/GGML CPU engine
+      - name: '[1/6] Checkout issue.txt and settings'
+        uses: actions/checkout@v4
+      - name: '[2/6] Check inputs and install tools'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$SAVE_ARTIFACT" != true && "$SAVE_RELEASE" != true ]]; then
+            echo '::error::Select at least one destination: Artifacts or Releases.'
+            exit 1
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg aria2 7zip
+          if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then
+            echo '::error::7-Zip executable missing after installation.'
+            exit 1
+          fi
+          python3 --version
+          aria2c --version | head -n 1
+          ffmpeg -version | head -n 1
+      - name: '[3/6] Download all links with aria2; extract archives after download'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
+            python3 tools/prepare_issue.py --smoke
+          else
+            python3 tools/prepare_issue.py --issue issue.txt --audio-url "$AUDIO_URL"
+          fi
+          echo '### Downloaded input audio' >> "$GITHUB_STEP_SUMMARY"
+          python3 -c 'import json; print("\n".join("- " + i["name"] for i in json.load(open("work/playlist.json"))))' >> "$GITHUB_STEP_SUMMARY"
+      - name: '[4/6] Compile pinned GGML CPU engine'
+        shell: bash
         run: bash tools/setup_build.sh
-      - uses: actions/cache/restore@v4
+      - name: '[4/6] Restore converted GGUF model cache'
+        uses: actions/cache/restore@v4
         id: gguf
         with:
           path: |
             models/${{ inputs.model || 'resurrection' }}.gguf
             models/${{ inputs.model || 'resurrection' }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ inputs.model || 'resurrection' }}-a7b9625f
-      - name: Set up Python 3.11 only if model needs conversion
+          key: bs-roformer-gguf-fp32-v2-${{ inputs.model || 'resurrection' }}-a7b9625f
+      - name: '[4/6] Set up Python for first conversion'
         if: steps.gguf.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install converter-only CPU PyTorch dependencies
+      - name: '[4/6] Install conversion-only PyTorch'
         if: steps.gguf.outputs.cache-hit != 'true'
+        shell: bash
         run: bash tools/setup_conversion.sh
-      - name: Convert model (first run only)
+      - name: '[4/6] Convert source CKPT and YAML from MSSTmodelBackup Releases'
         if: steps.gguf.outputs.cache-hit != 'true'
+        shell: bash
         run: python3 tools/models.py convert --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
-      - name: Cache newly converted FP32 model before expensive inference
+      - name: '[4/6] Cache converted FP32 model'
         if: steps.gguf.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
             models/${{ inputs.model || 'resurrection' }}.gguf
             models/${{ inputs.model || 'resurrection' }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ inputs.model || 'resurrection' }}-a7b9625f
-      - name: Verify FP32 GGUF
+          key: bs-roformer-gguf-fp32-v2-${{ inputs.model || 'resurrection' }}-a7b9625f
+      - name: '[4/6] Verify model hash'
+        shell: bash
         run: python3 tools/models.py verify --model "$MODEL_ID" --output "models/${MODEL_ID}.gguf"
-      - name: Install FFmpeg and download input audio
+      - name: '[5/6] Separate raw float WAV; encode final FLAC/MP3'
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq ffmpeg
-          fi
-          bash tools/audio_source.sh
-      - name: Separate with GGML CPU backend
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p work/raw
-          args=(--model "models/${MODEL_ID}.gguf" --input work/input.wav \
-                --output-dir work/raw --model-id "$MODEL_ID" \
-                --report-json work/raw/report.json)
-          target_label="$(jq -r --arg id "$MODEL_ID" '.[$id].target_label' models.json)"
-          args+=(--target-label "$target_label")
-          if [[ "$OVERLAP" != 'auto' ]]; then args+=(--overlap "$OVERLAP"); fi
-          if [[ "$TURBO_MALLOC" == 'true' ]]; then
-            export MALLOC_MMAP_MAX_=0
-            export MALLOC_TRIM_THRESHOLD_=2000000000
-          fi
-          ./build/msst-cpu "${args[@]}"
-      - name: Check outputs and encode for download
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/verify_audio.py work/input.wav work/raw/target.wav \
-            work/raw/residual.wav --report work/raw/integrity.json
-          bash tools/encode_results.sh "$OUT_FORMAT"
-          echo '## CPU Separation' >> "$GITHUB_STEP_SUMMARY"
-          echo "Model: $MODEL_ID" >> "$GITHUB_STEP_SUMMARY"
-          echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          cat results/report.json >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload model output and performance reports
+          python3 tools/process_batch.py \
+            --model-id "$MODEL_ID" --format "$FINAL_FORMAT" \
+            --mp3-kbps "$MP3_KBPS" --overlap "$OVERLAP" \
+            --chunk-seconds "$CHUNK_SECONDS" --batch-files "$BATCH_FILES" \
+            --output-stems "$OUTPUT_STEMS"
+      - name: '[6/6] Save files to Artifacts'
+        if: ${{ always() && (github.event_name == 'push' || inputs.save_artifact == true) }}
         uses: actions/upload-artifact@v4
         with:
-          name: separated-${{ inputs.model || 'resurrection' }}-${{ github.run_id }}
+          name: msst-${{ inputs.model || 'resurrection' }}-${{ github.run_id }}
           path: results/
-          retention-days: 3
+          if-no-files-found: warn
+          retention-days: 7
           compression-level: 0
-      - name: Upload diagnostics on failure
+      - name: '[6/6] Save files to Releases'
+        if: ${{ success() && inputs.save_release == true }}
+        shell: bash
+        run: python3 tools/release_outputs.py
+      - name: 'Diagnostics on failure'
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: diagnostics-${{ inputs.model || 'resurrection' }}-${{ github.run_id }}
+          name: diagnostics-${{ github.run_id }}
           path: |
-            work/raw/report.json
-            work/raw/integrity.json
+            results/manifest.json
+            work/playlist.json
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 7

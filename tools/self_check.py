@@ -15,7 +15,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 MODEL_IDS = {"resurrection", "anvuew", "frazer", "leap-xe"}
 WORKFLOWS = {"self-check", "build", "models", "separate", "benchmark"}
-ALLOWED_URL_PREFIX = "https://huggingface.co/"
+ALLOWED_URL_PREFIX = "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/"
 HEX_SHA = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -40,14 +40,18 @@ def check_workflows() -> None:
         data = load_yaml(path)
         check(bool(data.get("jobs")), f"{name}: no jobs")
         check(bool(data.get("on")), f"{name}: no event trigger")
-        check(data.get("permissions", {}).get("contents") == "read", f"{name}: expected contents: read")
+        check(data.get("permissions", {}).get("contents") == ("write" if name == "separate" else "read"),
+              f"{name}: unexpected contents permissions")
         for jobid, job in data["jobs"].items():
             check(job.get("runs-on") == "ubuntu-24.04", f"{name}/{jobid}: unexpected runner")
         if name != "build":
             check("workflow_dispatch" in data["on"], f"{name}: missing manual trigger")
     select = load_yaml(ROOT / ".github/workflows/separate.yml")
     inputs = select["on"]["workflow_dispatch"]["inputs"]
-    check(inputs["audio_url"].get("required") == "true", "separate: audio_url must be required")
+    check(inputs["audio_url"].get("required") != "true", "separate: issue.txt mode must be allowed")
+    check(inputs["final_format"].get("default") == "flac", "separate: FLAC must be the default")
+    check(set(inputs["final_format"]["options"]) == {"flac", "mp3"}, "separate: missing final format options")
+    check(len(inputs) <= 10, "separate: GitHub Actions accepts at most 10 inputs")
     check(set(inputs["model"]["options"]) == MODEL_IDS, "separate: model selection mismatch")
     model_jobs = load_yaml(ROOT / ".github/workflows/models.yml")
     matrix = model_jobs["jobs"]["model-test"]["strategy"]["matrix"]

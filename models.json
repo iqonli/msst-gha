@@ -4,13 +4,13 @@
     "target_label": "instrumental",
     "checkpoint": {
       "name": "BS-Roformer-Resurrection-Inst.ckpt",
-      "url": "https://huggingface.co/pcunwa/BS-Roformer-Resurrection/resolve/8fc1a62f765e3e738db8394d7e87e379acc4c675/BS-Roformer-Resurrection-Inst.ckpt",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/BS-Roformer-Resurrection-Inst.ckpt",
       "sha256": "16311025a5133ae6411760ccfe9e3e66b31a01d9d8bec0a03fa7ec4bedac7a15",
       "size": 204483033
     },
     "config": {
       "name": "BS-Roformer-Resurrection-Inst-Config.yaml",
-      "url": "https://huggingface.co/pcunwa/BS-Roformer-Resurrection/resolve/8fc1a62f765e3e738db8394d7e87e379acc4c675/BS-Roformer-Resurrection-Inst-Config.yaml",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/BS-Roformer-Resurrection-Inst-Config.yaml",
       "sha256": "0c67e988e1d608a4d3414f602dd3593ec927913c60618d1ff981baec40455cb0",
       "size": 2632
     }
@@ -20,13 +20,13 @@
     "target_label": "karaoke",
     "checkpoint": {
       "name": "karaoke_bs_roformer_anvuew.ckpt",
-      "url": "https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.ckpt",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/karaoke_bs_roformer_anvuew.ckpt",
       "sha256": "206d04757cb5f75ca3b55f8a0a48f5c26aa2351d4ff3c7adbfc9affa30ea3ae4",
       "size": 204486925
     },
     "config": {
       "name": "karaoke_bs_roformer_anvuew.yaml",
-      "url": "https://huggingface.co/anvuew/karaoke_bs_roformer/resolve/main/karaoke_bs_roformer_anvuew.yaml",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/karaoke_bs_roformer_anvuew.yaml",
       "sha256": "5cb3f127ecbc6a8e37f31ea7e05f60f360a44da43e857bde805b7b68558f6338",
       "size": 1973
     }
@@ -36,13 +36,13 @@
     "target_label": "karaoke",
     "checkpoint": {
       "name": "bs_roformer_karaoke_frazer_becruily.ckpt",
-      "url": "https://huggingface.co/becruily/bs-roformer-karaoke/resolve/main/bs_roformer_karaoke_frazer_becruily.ckpt",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/bs_roformer_karaoke_frazer_becruily.ckpt",
       "sha256": "eb90ee24c1154d83fbcfd27e96182f19e061557cc6e4746953125e08c29389f9",
       "size": 204436907
     },
     "config": {
       "name": "config_karaoke_frazer_becruily.yaml",
-      "url": "https://huggingface.co/becruily/bs-roformer-karaoke/resolve/main/config_karaoke_frazer_becruily.yaml",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/config_karaoke_frazer_becruily.yaml",
       "sha256": "1d3b58b473025183d0d3c91e7a444cb5f1418d9f34e8f46b8d2fb10d2cc8ab34",
       "size": 1903
     }
@@ -52,13 +52,13 @@
     "target_label": "vocals",
     "checkpoint": {
       "name": "bs_leap_xe_voc.ckpt",
-      "url": "https://huggingface.co/pcunwa/BS-Roformer-Leap/resolve/4e47d6662ae82eaa8b4ac4329fe66099a843b48e/Xe/bs_leap_xe_voc.ckpt",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/bs_leap_xe_voc.ckpt",
       "sha256": "b739c1d2d87a81cd3dd3844ed9ad0bd678708c7a0a761a03a1aaff9af79a096d",
       "size": 267796851
     },
     "config": {
       "name": "leap_xe_config_voc.yaml",
-      "url": "https://huggingface.co/pcunwa/BS-Roformer-Leap/resolve/4e47d6662ae82eaa8b4ac4329fe66099a843b48e/Xe/leap_xe_config_voc.yaml",
+      "url": "https://github.com/iqonli/MSSTmodelBackup/releases/download/models-2026-11-10/leap_xe_config_voc.yaml",
       "sha256": "d3cb8c84be2e9bcbc64c1086e2256dc097ab5addebc5ce507818e90ff8cbdc25",
       "size": 2190
     }

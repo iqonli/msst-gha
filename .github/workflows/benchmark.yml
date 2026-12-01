@@ -38,7 +38,7 @@ jobs:
           path: |
             models/${{ inputs.model }}.gguf
             models/${{ inputs.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+          key: bs-roformer-gguf-fp32-v2-${{ inputs.model }}-a7b9625f
       - if: steps.gguf.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
         with:
@@ -53,7 +53,7 @@ jobs:
           path: |
             models/${{ inputs.model }}.gguf
             models/${{ inputs.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ inputs.model }}-a7b9625f
+          key: bs-roformer-gguf-fp32-v2-${{ inputs.model }}-a7b9625f
       - name: Create input and benchmark same model twice
         shell: bash
         run: |

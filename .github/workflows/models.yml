@@ -30,7 +30,7 @@ jobs:
           path: |
             models/${{ matrix.model }}.gguf
             models/${{ matrix.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ matrix.model }}-a7b9625f
+          key: bs-roformer-gguf-fp32-v2-${{ matrix.model }}-a7b9625f
       - name: Setup Python 3.11 for model conversion
         if: steps.gguf.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
@@ -51,7 +51,7 @@ jobs:
           path: |
             models/${{ matrix.model }}.gguf
             models/${{ matrix.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v1-${{ matrix.model }}-a7b9625f
+          key: bs-roformer-gguf-fp32-v2-${{ matrix.model }}-a7b9625f
       - name: Revalidate cached/converted model
         env:
           MODEL_ID: ${{ matrix.model }}

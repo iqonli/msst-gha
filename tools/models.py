@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = json.loads((ROOT / 'models.json').read_text(encoding='utf-8'))
 BSR_SHA = 'a7b9625f0f4146cacf3c46080d1139833cd4d4c2'
-CONVERTER_VERSION = 'msst-actions-bs-fp32-v1'
+CONVERTER_VERSION = 'msst-actions-bs-fp32-v2' 
 
 
 def sha256_file(path: Path) -> str:
@@ -40,7 +40,7 @@ def verify_download(path: Path, spec: dict) -> None:
 
 def download(spec: dict, parent: Path) -> Path:
     url = spec['url']
-    if not url.startswith('https://huggingface.co/'):
+    if not url.startswith('https://github.com/iqonli/MSSTmodelBackup/releases/download/'):
         raise RuntimeError('Unexpected model source: ' + url)
     parent.mkdir(parents=True, exist_ok=True)
     dest = parent / spec['name']
@@ -50,8 +50,6 @@ def download(spec: dict, parent: Path) -> Path:
     tmp = dest.with_name(dest.name + '.part')
     tmp.unlink(missing_ok=True)
     headers = {'User-Agent': 'MSST-Actions/0.1 (verified model downloader)'}
-    if os.environ.get('HF_TOKEN'):
-        headers['Authorization'] = 'Bearer ' + os.environ['HF_TOKEN']
     print(f'Downloading {dest.name} ({spec["size"] / 1e6:.1f} MB) from {url}', flush=True)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as response, tmp.open('wb') as f:
@@ -68,7 +66,7 @@ def download(spec: dict, parent: Path) -> Path:
         tmp.replace(dest)
     except urllib.error.HTTPError as e:
         tmp.unlink(missing_ok=True)
-        raise RuntimeError(f'Failed to download {dest.name}: HTTP {e.code}. Try setting HF_TOKEN if access is restricted.') from e
+        raise RuntimeError(f'Failed to download {dest.name}: HTTP {e.code}. Check the MSSTmodelBackup Release asset and repository access.') from e
     except Exception:
         tmp.unlink(missing_ok=True)
         raise

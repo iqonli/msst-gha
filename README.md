@@ -28,18 +28,32 @@
 
 短音频需要补齐到模型推理上下文，因此不能用上述 5 秒耗时直接按比例推算完整歌曲。全部测试均只检查了网络能够执行及 I/O 完整性，未与原始 PyTorch 实现做逐层/波形数值一致性校验。
 
-## 最直接的使用方法
+## 使用方法：issue.txt 批量分离
 
-1. 建立一个 GitHub 仓库（建议公开仓库，以获取标准 4-vCPU / 16-GB Runner），把压缩包内容上传到仓库根目录，确保 `.github/workflows` 也在根目录。
-2. 打开 **Actions → Build CPU engine → Run workflow**。这是不下载模型的编译烟雾测试，已在上述 GitHub Actions 测试中通过。
-3. 打开 **Actions → Convert and test four BS-Roformer models → Run workflow**。四个独立 Job 将分别下载、验证、转换并使用真实模型处理 5 秒测试音频。四个 Job 已在上述运行中全部成功；以后修改底层模型代码时建议重新运行。
-4. 打开 **Actions → Separate audio (CPU) → Run workflow**，填写直链 `audio_url`、模型、格式等参数，运行成功后下载 `separated-*` Artifact。模型若已缓存，跳过 PyTorch 安装和转换；否则自动进行首次转换。
+仓库已固定为 [`iqonli/msst-gha`](https://github.com/iqonli/msst-gha)。源模型统一从 [`iqonli/MSSTmodelBackup` 的 `models-2026-11-10` Release](https://github.com/iqonli/MSSTmodelBackup/releases/tag/models-2026-11-10) 获取；8 个 CKPT/YAML 下载链接、大小、SHA-256 集中编辑 [`models.json`](models.json)，不再依赖 Hugging Face。
 
-结果中的 `target` 为网络预测音轨，`residual` 为原始混音减去 `target`。这样即使 Karaoke 模型的目标定义与通常的 vocals/instrumental 含义不同，也不会错误命名。实际含义以对应模型 YAML 的 `training.target_instrument` 为准。
+在仓库根目录 [`issue.txt`](issue.txt) 中每行填写一个 HTTP(S) 直链，可以是直接音频文件，也可以是 7-Zip 能读取的压缩包或分卷文件。可有空行和 `#` 注释；分卷 URL 不必相邻。运行时先用 aria2 下载全部 URL，再使用 7-Zip 检查和解压（不提前处理 `.002`、`.part02.rar`、`.z01` 等后续卷），遍历解压目录中所有可用音频。为安全和 GitHub Runner 磁盘容量考虑，有文件数、单文件体积、解压体积限制；加密归档需要密码，当前版本不支持。
 
-`results/report.json`：模型、分块参数、推理耗时、RTF、最大驻留内存（Linux）；`results/integrity.json`：声道、时长及 `target + residual ≈ mixture` 的检查结果；`results/system.txt`：Runner CPU、FFmpeg 等信息。
+然后打开 [**Actions → Separate audio (CPU) · issue.txt batch → Run workflow**](https://github.com/iqonli/msst-gha/actions/workflows/separate.yml)：
 
-Artifacts 默认保存 3 天。**模型权重没有被发布到 Releases**，Actions 缓存不是永久存储；缓存丢失后会重新转换。
+| 表单项 | 推荐默认 | 说明 |
+|---|---|---|
+| Audio URL | 留空 | 可额外添加一个直链，与 `issue.txt` 合并处理 |
+| Model | `resurrection` | 四款 BS-Roformer 模型 |
+| Overlap | **4** | 音质与 CPU 时间的折中；6/8 更慢，未保证必定更好 |
+| Chunk seconds | `auto` | 使用模型的原始推荐分块 |
+| Batch files | `1` | 并行音频文件数；**模型内部 batch 仍固定为 1** |
+| Output stems | `both` | 最终保留 target/residual/两个；原始推理永远输出两轨 |
+| Final format | **`flac`** | 最大压缩等级 12，源整数 16/24 bit 位深尽量匹配；采样率不超过源和模型原始输出 |
+| MP3 kbps | `320` | 仅选 MP3 时生效，实际 CBR，可选 128/192/256/320 |
+| Save Artifact | 开启 | 成功结果保存到 Actions Artifacts（7 天） |
+| Save Release | 关闭 | 开启后在当前仓库创建 `msst-output-<run id>-a<attempt>` Release |
+
+分离引擎始终把输入转成 **44.1 kHz stereo PCM float32**，两条模型输出音轨为未压缩 float WAV。只在输出封装步骤转换成 FLAC/MP3。最终封装采样率为 `min(源采样率, 模型原始输出采样率)`，**不进行向上采样以伪装高采样率**。例如源为 96 kHz、模型原始输出为 48 kHz 时最多封装为 48 kHz；当前四个模型的原始输出为 44.1 kHz，因而 96 kHz 源最终封装为 44.1 kHz。FLAC 不能保留浮点 PCM 原样位深：源为整数 PCM 16/24-bit 时保持位深，其余（含有损音频和 32-bit float）统一使用 24-bit 整数。MP3 仅支持部分采样率，选择不高于该上限的最高兼容采样率；不会为匹配高码率而上采样。对于低采样率与指定 CBR 码率不兼容的组合会明确报错。
+
+分离后产生 `results/001_原文件名/target.flac` 和 `results/001_原文件名/residual.flac` 等文件，同时保存源文件音频参数、完整性检查和计时报告。GitHub Release 不支持目录层级，因此 Release 附件以 `001_原文件名__target.flac` 形式保留逻辑目录名。
+
+**GitHub Actions 运行明细**：下载、模型准备、分离、保存为易辨认的步骤；每个音频各有日志折叠组，推理输出 `MSST [########--------] 40% elapsed ...` 风格进度条。`issue.txt` 和独立音频 URL 可以一起使用。无论最终输出 FLAC 还是 MP3，内存和中间 WAV 都不会进行有损编码。
 
 ## 工作流
 
@@ -47,10 +61,10 @@ Artifacts 默认保存 3 天。**模型权重没有被发布到 Releases**，Act
 |---|---|
 | `build.yml` | 固定版本 BSRoformer.cpp + GGML 构建、C++ CLI 基础测试 |
 | `models.yml` | 四模型并行下载、转换、GGUF 校验、真实推理、完整性检测 |
-| `separate.yml` | 一键音频直链下载、转换（仅缓存未命中时）、推理、Artifact |
+| `separate.yml` | issue.txt / 额外直链、aria2/7z、批处理、FP32 推理、FLAC/MP3、Artifact/Releases |
 | `benchmark.yml` | 同模型、同音频比较 Linux glibc 内存分配器调优前后耗时 |
 
-**首次模型转换使用较大的 Python 构建时依赖**（CPU PyTorch、NumPy、PyYAML、GGUF），但这些不参与 C++ 推理的运行。FFmpeg 用于解码 MP3/FLAC 和编码 WAV/FLAC。转换缓存及原始 CKPT 会额外占用 Runner 磁盘空间，转换完成后会清理原 CKPT。来源访问失败或模型不兼容时明确失败，不生成假的成功结果。
+**首次模型转换使用较大的 Python 构建时依赖**（CPU PyTorch、NumPy、PyYAML、GGUF），但这些不参与 C++ 推理的运行。FFmpeg 用于音频解码，以及最终 FLAC / MP3 CBR 封装。转换缓存及原始 CKPT 会额外占用 Runner 磁盘空间，转换完成后会清理原 CKPT。来源访问失败或模型不兼容时明确失败，不生成假的成功结果。
 
 ## 软件结构
 
