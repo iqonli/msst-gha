@@ -72,6 +72,7 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title 'CPU engine v1 (AVX2 + AVX-512)' \
               --notes 'Pinned BS-Roformer/GGML build on ubuntu-24.04. Choose AVX-512 only on supported CPUs. Model weights excluded.'
+          fi
       - name: Publish downloadable CI build archive
         uses: actions/upload-artifact@v4
         with:
