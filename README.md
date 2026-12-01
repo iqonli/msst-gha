@@ -1,5 +1,7 @@
 # msst-gha
 
+**许可证：MIT**。详见 [LICENSE](LICENSE)；第三方源码及模型权重分别遵循原作者的许可。
+
 仅在 **GitHub Actions Ubuntu x64 CPU Runner** 上使用的 BS-Roformer 音频分离方案。推理核心为 **C++17 + GGML**；Python/PyTorch 只在首次转换 CKPT → FP32 GGUF 时临时安装。后续使用 Actions 缓存的 GGUF，不需要再次安装 PyTorch。
 
 **验证状态（2026-12-01）：已在 GitHub Actions `ubuntu-24.04` 上完成 C++/GGML 真实构建，四个模型全部通过 SHA-256 下载、FP32 GGUF 转换、5 秒音频推理、双音轨 WAV 完整性验证。`separate.yml` 也通过了独立的 3 秒音频、缓存复用、FLAC 编码与 Artifact 上传端到端测试。** 这尚不等于与 PyTorch 参考实现数值一致，也不能据此承诺完整歌曲耗时。
@@ -8,12 +10,12 @@
 
 | 输入 ID | CKPT 原名 | 用途 | 原始体积 |
 |---|---|---|---:|
-| `resurrection` | `BS-Roformer-Resurrection-Inst.ckpt` | 伴奏（Resurrection） | 204 MB |
-| `anvuew` | `karaoke_bs_roformer_anvuew.ckpt` | Karaoke 目标音轨 | 204 MB |
-| `frazer` | `bs_roformer_karaoke_frazer_becruily.ckpt` | Karaoke 目标音轨 | 204 MB |
-| `leap-xe` | `bs_leap_xe_voc.ckpt` | 人声 | 268 MB |
+| `leap-xe` | `[人声]bs_leap_xe_voc.ckpt` | 人声 | 268 MB |
+| `anvuew` | `[和声伴奏]karaoke_bs_roformer_anvuew.ckpt` | 和声伴奏 | 204 MB |
+| `frazer` | `[和声伴奏备选]bs_roformer_karaoke_frazer_becruily.ckpt` | 和声伴奏备选 | 204 MB |
+| `resurrection` | `[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt` | 无和声伴奏 | 204 MB |
 
-所有文件源 URL、原始配置 URL、SHA-256 和大小记录在 `models.json`。不会自动下载其他模型。
+表单名称按 `MSSTmodelBackup` README「常用模型」的用途和相对顺序排列，仅保留四个已验证模型。`tools/model_selector.py` 将显示名称映射为原模型 ID，避免影响 GGUF 缓存。所有文件源 URL、原始配置 URL、SHA-256 和大小记录在 `models.json`。不会自动下载其他模型。
 
 ## GitHub Actions 实际测试结果（2026-12-01）
 
@@ -39,7 +41,7 @@
 | 表单项 | 推荐默认 | 说明 |
 |---|---|---|
 | Audio URL | 留空 | 可额外添加一个直链，与 `issue.txt` 合并处理 |
-| Model | `resurrection` | 四款 BS-Roformer 模型 |
+| Model | `[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt` | 四款模型按备份 README 的相对顺序显示，内部 ID 不变 |
 | Overlap | **4** | 音质与 CPU 时间的折中；6/8 更慢，未保证必定更好 |
 | Chunk seconds | `auto` | 使用模型的原始推荐分块 |
 | Batch files | `1` | 并行音频文件数；**模型内部 batch 仍固定为 1** |

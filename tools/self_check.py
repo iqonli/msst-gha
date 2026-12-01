@@ -52,13 +52,15 @@ def check_workflows() -> None:
     check(inputs["final_format"].get("default") == "flac", "separate: FLAC must be the default")
     check(set(inputs["final_format"]["options"]) == {"flac", "mp3"}, "separate: missing final format options")
     check(len(inputs) <= 10, "separate: GitHub Actions accepts at most 10 inputs")
-    check(set(inputs["model"]["options"]) == MODEL_IDS, "separate: model selection mismatch")
+    expected_labels = [item["menu_label"] for item in json.loads((ROOT / "models.json").read_text(encoding="utf-8")).values()]
+    check(inputs["model"]["options"] == expected_labels, "separate: model order/names mismatch")
+    check(inputs["model"]["default"] == expected_labels[-1], "separate: default model mismatch")
     model_jobs = load_yaml(ROOT / ".github/workflows/models.yml")
     matrix = model_jobs["jobs"]["model-test"]["strategy"]["matrix"]
     check(set(matrix["model"]) == MODEL_IDS, "models: matrix mismatch")
     bench_inputs = load_yaml(ROOT / ".github/workflows/benchmark.yml")
-    check(set(bench_inputs["on"]["workflow_dispatch"]["inputs"]["model"]["options"]) == MODEL_IDS,
-          "benchmark: model options mismatch")
+    check(bench_inputs["on"]["workflow_dispatch"]["inputs"]["model"]["options"] == expected_labels,
+          "benchmark: model order/names mismatch")
     print("Workflow validation OK: " + ", ".join(sorted(WORKFLOWS)))
 
 
@@ -66,6 +68,8 @@ def check_models() -> None:
     catalog = json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
     check(set(catalog) == MODEL_IDS, "Model ID list is not the exact four-model set")
     for mid, item in sorted(catalog.items()):
+        check(item["menu_label"].startswith("[") and item["menu_label"].endswith(item["checkpoint"]["name"]),
+              f"{mid}: invalid model menu label")
         check(item["target_label"] in {"vocals", "instrumental", "karaoke"},
               f"{mid}: unexpected output role")
         for kind in ("checkpoint", "config"):

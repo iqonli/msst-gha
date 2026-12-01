@@ -7,8 +7,12 @@ on:
         description: Model to benchmark on synthetic audio
         required: true
         type: choice
-        default: resurrection
-        options: [resurrection, anvuew, frazer, leap-xe]
+        default: '[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt'
+        options:
+          - '[人声]bs_leap_xe_voc.ckpt'
+          - '[和声伴奏]karaoke_bs_roformer_anvuew.ckpt'
+          - '[和声伴奏备选]bs_roformer_karaoke_frazer_becruily.ckpt'
+          - '[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt'
       seconds:
         description: Synthetic audio duration in seconds
         type: choice
@@ -26,19 +30,28 @@ jobs:
       BSR_FORCE_CPU: '1'
       MSST_THREADS: '4'
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      MODEL_ID: ${{ inputs.model }}
+      MODEL_CHOICE: ${{ inputs.model }}
       DURATION: ${{ inputs.seconds }}
     steps:
       - uses: actions/checkout@v4
+      - name: 'Resolve model label to ID'
+        id: model_selector
+        shell: bash
+        run: |
+          set -euo pipefail
+          model_id="$(python3 tools/model_selector.py --resolve "$MODEL_CHOICE")"
+          printf 'MODEL_ID=%s\n' "$model_id" >> "$GITHUB_ENV"
+          printf 'model_id=%s\n' "$model_id" >> "$GITHUB_OUTPUT"
+          echo "Model: $MODEL_CHOICE ($model_id)"
       - name: Build
         run: bash tools/setup_build.sh
       - uses: actions/cache/restore@v4
         id: gguf
         with:
           path: |
-            models/${{ inputs.model }}.gguf
-            models/${{ inputs.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v2-${{ inputs.model }}-a7b9625f
+            models/${{ steps.model_selector.outputs.model_id }}.gguf
+            models/${{ steps.model_selector.outputs.model_id }}.gguf.json
+          key: bs-roformer-gguf-fp32-v2-${{ steps.model_selector.outputs.model_id }}-a7b9625f
       - if: steps.gguf.outputs.cache-hit != 'true'
         uses: actions/setup-python@v5
         with:
@@ -51,9 +64,9 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            models/${{ inputs.model }}.gguf
-            models/${{ inputs.model }}.gguf.json
-          key: bs-roformer-gguf-fp32-v2-${{ inputs.model }}-a7b9625f
+            models/${{ steps.model_selector.outputs.model_id }}.gguf
+            models/${{ steps.model_selector.outputs.model_id }}.gguf.json
+          key: bs-roformer-gguf-fp32-v2-${{ steps.model_selector.outputs.model_id }}-a7b9625f
       - name: Create input and benchmark same model twice
         shell: bash
         run: |
@@ -76,7 +89,7 @@ jobs:
       - name: Upload benchmark reports
         uses: actions/upload-artifact@v4
         with:
-          name: benchmark-${{ inputs.model }}-${{ github.run_id }}
+          name: benchmark-${{ steps.model_selector.outputs.model_id }}-${{ github.run_id }}
           path: |
             work/baseline/report.json
             work/tuned/report.json

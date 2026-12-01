@@ -16,6 +16,29 @@ class ManifestTests(unittest.TestCase):
     def test_exact_supported_models(self):
         self.assertEqual(set(self.items), {'resurrection', 'anvuew', 'frazer', 'leap-xe'})
 
+    def test_model_selector_matches_backup_readme(self):
+        expected = [
+            ('leap-xe', '[人声]bs_leap_xe_voc.ckpt'),
+            ('anvuew', '[和声伴奏]karaoke_bs_roformer_anvuew.ckpt'),
+            ('frazer', '[和声伴奏备选]bs_roformer_karaoke_frazer_becruily.ckpt'),
+            ('resurrection', '[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt'),
+        ]
+        self.assertEqual([(k, v['menu_label']) for k, v in self.items.items()], expected)
+        spec = importlib.util.spec_from_file_location(
+            'model_selector', ROOT / 'tools/model_selector.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for model_id, label in expected:
+            self.assertEqual(module.resolve(label), model_id)
+            self.assertEqual(module.resolve(model_id), model_id)
+        with self.assertRaises(ValueError):
+            module.resolve('[人声备选]model_bs_roformer_ep_368_sdr_12.9628.ckpt')
+
+    def test_mit_license(self):
+        license_text = (ROOT / 'LICENSE').read_text(encoding='utf-8')
+        self.assertTrue(license_text.startswith('MIT License'))
+        self.assertIn('Copyright (c) 2026 iqonli', license_text)
+
     def test_sources_are_pinned_by_checksum(self):
         for model, meta in self.items.items():
             with self.subTest(model=model):
