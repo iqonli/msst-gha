@@ -131,3 +131,7 @@ Project destination: **[iqonli/msst-gha](https://github.com/iqonli/msst-gha)**. 
 - [复核基准 #46571455969](https://github.com/iqonli/msst-gha/actions/runs/46571455969)：三者分别为 100.01 秒、89.86 秒、108.56 秒。两次 A/B 都支持优先选用 AVX-512 四线程，实际提速约 11%–14%；跨 Runner 的耗时不能直接作为严格性能对照。
 
 tools/prepare_issue.py 能识别 https://multimedia.qfile.qq.com/download?...&filename=ABDM.zip 这类查询参数携带文件名的链接；不会在公开 Git 历史中保存用户的临时签名下载 URL。若下载时失效，必须重新获取新 URL。当前不保证整首歌曲运行时间，实际以每次 Actions 报告为准.
+
+## Kaggle T4 GPU backend
+
+免费 GPU 工作流已经在 [KAGGLE.md](KAGGLE.md) 中说明；[Separate audio (Kaggle GPU)](https://github.com/iqonli/msst-gha/actions/workflows/separate-kaggle.yml) 与现有 CPU 表单保持四模型、音轨输出和封装配置一致。Kaggle API 认证已在 GitHub Actions 上验证，但首次真实 CUDA 推理尚待运行验证；不要将静态自检成功理解为 GPU 分离已经验收。

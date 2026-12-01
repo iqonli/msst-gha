@@ -101,7 +101,8 @@ def collect(state_path: Path, target: Path, poll_seconds: int, max_minutes: int)
     recv.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, 5):
         result = subprocess.run(["kaggle", "kernels", "output", kernel,
-                                 "-p", str(recv), "-o"], capture_output=True, text=True)
+                                 "-p", str(recv), "-o",
+                                 "--file-pattern", r".*msst-output-bundle\.zip$"], capture_output=True, text=True)
         bundles = list(recv.rglob("msst-output-bundle.zip"))
         if result.returncode == 0 and bundles:
             manifest = extract_bundle(bundles[0], target)

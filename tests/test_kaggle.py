@@ -59,6 +59,7 @@ class KaggleLocalTests(unittest.TestCase):
             script = (root / "runner.py").read_text()
             self.assertNotIn("JOB = None  # replaced at submission", script)
             self.assertIn("bs_roformer", script)
+            compile(script, "generated-kaggle-runner.py", "exec")
 
     def test_status_parser(self):
         self.assertEqual(classify_status("Kernel status: complete"), "complete")
