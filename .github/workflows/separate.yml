@@ -75,7 +75,7 @@ jobs:
     env:
       BSR_FORCE_CPU: '1'
       MSST_THREADS: '4'
-      MODEL_CHOICE: ${{ inputs.model }}
+      MODEL_CHOICE: ${{ inputs.model || '[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt' }}
       AUDIO_URL: ${{ inputs.audio_url || '' }}
       FINAL_FORMAT: ${{ inputs.final_format || 'flac' }}
       MP3_KBPS: ${{ inputs.mp3_kbps || '320' }}
