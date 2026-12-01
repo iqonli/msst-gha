@@ -8,7 +8,7 @@
 
 ## 支持模型
 
-| 输入 ID | CKPT 原名 | 用途 | 原始体积 |
+| 内部 ID | 表单模型名称 | 用途 | 原始体积 |
 |---|---|---|---:|
 | `leap-xe` | `[人声]bs_leap_xe_voc.ckpt` | 人声 | 268 MB |
 | `anvuew` | `[和声伴奏]karaoke_bs_roformer_anvuew.ckpt` | 和声伴奏 | 204 MB |

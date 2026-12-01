@@ -28,7 +28,7 @@ The last API may require admin access to repository settings. If Actions are dis
 gh api -X PUT repos/iqonli/msst-gha/actions/permissions -F enabled=true -f allowed_actions=all
 ```
 
-Alternatively visit **Settings → Actions → General** and enable Actions. The workflow token only needs **Contents: read**; there is no reason to enable write permissions. The workflow definitions are committed to `main`, required for the manual-dispatch UI.
+Alternatively visit **Settings → Actions → General** and enable Actions. Most checks only need **Contents: read**. The separation workflow has **Contents: write** permission so an explicitly selected Save Release option can publish the finished audio files. The workflow definitions are committed to `main`, required for the manual-dispatch UI.
 
 ## Trigger the workflows
 
@@ -43,15 +43,17 @@ gh workflow run build.yml -R iqonli/msst-gha --ref main
 gh workflow run models.yml -R iqonli/msst-gha --ref main
 
 # CPU allocator benchmark, one model
-gh workflow run benchmark.yml -R iqonli/msst-gha --ref main -f model=resurrection -f seconds=10
+gh workflow run benchmark.yml -R iqonli/msst-gha --ref main \
+  -f model='[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt' -f seconds=10
 
 # User audio (replace with a direct public link)
 gh workflow run separate.yml -R iqonli/msst-gha --ref main \
-  -f audio_url='https://example.com/song.flac' \
-  -f model=resurrection -f output_format=flac -f overlap=auto -F turbo_malloc=true
+  -f model='[无和声伴奏]BS-Roformer-Resurrection-Inst.ckpt' \
+  -f final_format=flac -f overlap=4 \
+  -F save_artifact=true -F save_release=false
 ```
 
-`audio_url` is a placeholder; pass an actual audio file URL, not a sharing web page. `separate.yml` also supports `anvuew`, `frazer`, `leap-xe`.
+Enter source URLs one per line in repository-root `issue.txt`, or additionally pass `-f audio_url='https://example.com/song.flac'`. The choice menu shows four `[用途]文件名` labels in the order of the backup README. The Python model selector preserves the original internal IDs and GGUF caches. `separate.yml` defaults to FLAC, overlap 4, and saving results to Artifacts; to publish a Release set `-F save_release=true`.
 
 ## View logs and download results
 
